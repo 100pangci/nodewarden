@@ -96,8 +96,7 @@
   这通常与 GitHub Fork 仓库的识别或 Cloudflare 对仓库的授权/同步有关。如果 Fork 后仓库名称、描述等信息与上游项目高度一致，可能更容易触发相关限制或异常。建议在 Fork 时就将仓库名称修改为与上游不同的名称，并同时修改仓库描述，例如改为 `2233warden`。如果已经完成 Fork，也可以直接在 GitHub 仓库设置中修改名称和描述，然后重新尝试在 Cloudflare 中连接。
 
 - **我删掉部署后重新部署，为什么注册又开始要求邀请码了？**  
-  因为删除 Worker 或重新部署并不会自动删除已经创建的持久化数据。D1 数据库和 KV 命名空间中的用户、邀请码及相关配置仍然存在，因此重新部署后仍会读取原来的数据，并继续要求邀请码。  
-  如果希望完全重新开始，需要同时删除对应的 **D1 数据库和 KV 命名空间**。
+  [D1 数据库](src/services/storage-schema.ts) 保存用户、邀请码和配置。重新部署时沿用 `DB` 绑定会继续读取这些记录。[附件存储](src/services/blob-store.ts) 使用 R2 或 KV，切换存储后端不会重置注册状态。请先核对当前 Worker 的 `DB` 绑定。需要独立测试首次注册时，为测试实例分配单独的数据库和附件存储，保留生产数据。
 
 - **我配置了 `JWT_SECRET`，为什么页面仍然提示缺少？**  
   请将 `JWT_SECRET` 配置在 Cloudflare Workers 的 **Settings → Variables and Secrets** 中，并确保它属于 **Runtime variables and secrets**，而不是 **Build variables**。  
@@ -117,23 +116,21 @@
 
 ## CLI 部署
 
-```powershell
-git clone https://github.com/shuaiplus/NodeWarden.git
-cd NodeWarden
+在本仓库根目录使用 [.node-version](.node-version) 指定的 Node.js 版本。
 
-npm install
+```sh
+npm ci
 npx wrangler login
-
-# 默认：R2 模式
-npm run deploy
-
-# 可选：KV 模式
-npm run deploy:kv
-
-# 本地开发
-npm run dev
-npm run dev:kv
 ```
+
+选择一种模式。两份配置默认使用相同的 Worker 名称 `nodewarden` 和 D1 数据库名 `nodewarden-db`，都会执行 `npm run build` 并从 `dist/` 提供前端文件。
+
+| 附件存储 | 配置与绑定 | 本地开发 | 部署 |
+|---|---|---|---|
+| R2（默认） | [wrangler.toml](wrangler.toml) · `ATTACHMENTS` | `npm run dev` | `npm run deploy` |
+| KV | [wrangler.kv.toml](wrangler.kv.toml) · `ATTACHMENTS_KV` | `npm run dev:kv` | `npm run deploy:kv` |
+
+KV 部署会先运行 [ensure-kv.cjs](scripts/ensure-kv.cjs)。如果配置缺少命名空间 ID，脚本先按预期名称查找，再尝试复用名称以 `attachments-kv` 结尾的命名空间，均未找到才创建，并将 ID 写回本地配置。一个账号有多个实例时，请在部署前核对并指定各实例对应的 ID。切换模式不会搬迁已有文件。
 
 ---
 
