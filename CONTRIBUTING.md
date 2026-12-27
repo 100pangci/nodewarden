@@ -135,6 +135,15 @@ npx tsc -p tsconfig.json --noEmit
 npm run build
 ```
 
+For changes to client-facing behavior, select the matching tests from [package.json](package.json).
+
+| Change | Command |
+|---|---|
+| Server configuration responses | `npm run test:config-compatibility` |
+| Vault compatibility | `npm run test:vault-compatibility` |
+| Notification authorization | `npm run test:notifications-security` |
+| WebAuthn mobile, browser and header handling | `npm run test:webauthn-connectors` |
+
 For webapp text or locale changes:
 
 ```sh

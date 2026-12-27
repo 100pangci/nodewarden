@@ -97,8 +97,7 @@
   This is usually related to how the GitHub fork is identified or how Cloudflare handles repository authorization and synchronization. If the fork keeps a repository name, description, or other information that is very similar to the upstream project, it may be more likely to trigger related restrictions or issues. It is recommended to rename the repository to something different from the upstream project when creating the fork, and change the repository description as well. For example, you can rename it to `2233warden`. If you have already created the fork, you can rename the repository and update its description in the GitHub repository settings, then try connecting it to Cloudflare again.
 
 - **I deleted my deployment and redeployed it. Why does registration require an invite code again?**  
-  Deleting the Worker or redeploying it does not automatically delete the persistent data that was already created. The users, invite codes, and related configuration stored in the D1 database and KV namespace are still there, so the newly deployed Worker continues to read the existing data and enforce the invite-code requirement.  
-  If you want to start completely from scratch, you need to delete the corresponding **D1 database and KV namespace** as well.
+  [D1](src/services/storage-schema.ts) holds users, invites and configuration. A redeployment that reuses the same `DB` binding reads those records again. Changing the R2 or KV [attachment store](src/services/blob-store.ts) does not reset registration. Check the Worker’s `DB` binding first. To test first registration, use an isolated deployment with a separate database and attachment store.
 
 - **I configured `JWT_SECRET`, but the page still says it is missing. Why?**  
   Make sure `JWT_SECRET` is configured under **Workers → Settings → Variables and Secrets**, specifically as a **Runtime variable or Secret**, rather than under **Build variables**.  
@@ -119,23 +118,21 @@
 
 ## CLI deploy
 
-```powershell
-git clone https://github.com/shuaiplus/NodeWarden.git
-cd NodeWarden
+Use the Node.js version pinned in [.node-version](.node-version). Run the following commands from the repository root.
 
-npm install
+```sh
+npm ci
 npx wrangler login
-
-# Default: R2 mode
-npm run deploy
-
-# Optional: KV mode
-npm run deploy:kv
-
-# Local development
-npm run dev
-npm run dev:kv
 ```
+
+Choose one mode. Both configurations default to the same Worker name (`nodewarden`) and D1 database name (`nodewarden-db`). Both run `npm run build` and serve assets from `dist/`.
+
+| Attachment storage | Configuration and binding | Local development | Deployment |
+|---|---|---|---|
+| R2 (default) | [wrangler.toml](wrangler.toml) · `ATTACHMENTS` | `npm run dev` | `npm run deploy` |
+| KV | [wrangler.kv.toml](wrangler.kv.toml) · `ATTACHMENTS_KV` | `npm run dev:kv` | `npm run deploy:kv` |
+
+KV deployment first runs [ensure-kv.cjs](scripts/ensure-kv.cjs). Without a pinned namespace ID, it looks for the expected name, then a name ending in `attachments-kv`. If neither exists, it creates a namespace. The script writes the resolved ID into the local configuration. For multiple deployments in one account, check and pin each instance’s ID before deploying. Switching modes does not migrate existing files.
 
 ---
 
